@@ -45,7 +45,7 @@
             <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">글로벌 지수 MDD 대시보드</h1>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span id="update-timestamp">2026. 12. 09. 14:30 (KST)</span>
+              <span id="update-timestamp">불러오는 중…</span>
             </span>
           </div>
         </div>
@@ -72,7 +72,7 @@
             달력일 기준
           </button>
           <button type="button" data-daymode="trading" class="daymode-btn px-2.5 py-1 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition cursor-pointer">
-            거래일 환산
+            거래일 기준
           </button>
         </div>
       </div>
@@ -86,7 +86,7 @@
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4">
         <div>
           <h2 id="timeseries-title" class="text-base sm:text-lg font-bold text-white">52주 고점 대비 MDD(%) 추이 비교</h2>
-          <p id="timeseries-subtitle" class="text-xs text-slate-400 mt-0.5">2025년 12월 ~ 2026년 12월 주간 종가 기준 누적 고점 대비 하락률</p>
+          <p id="timeseries-subtitle" class="text-xs text-slate-400 mt-0.5">주간 종가 기준, 일별 최고점 대비 하락률</p>
         </div>
         <div id="chart-tabs" class="flex flex-wrap gap-1.5">
           <button type="button" data-tab="all" class="chart-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white transition cursor-pointer">전체 MDD 비교</button>
@@ -116,35 +116,9 @@
     </section>
   </div>
 
-  <div id="vercel-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 shadow-2xl">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-        <h3 class="text-lg font-bold text-white flex items-center gap-2">
-          <i data-lucide="rocket" class="w-5 h-5 text-sky-400"></i>
-          Vercel 무료 배포 및 실시간 자동 갱신 방법
-        </h3>
-        <button id="close-vercel-modal" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-      <div class="mt-4 space-y-3 text-sm text-slate-300 leading-relaxed">
-        <p>함께 제공된 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs">mdd-index-dashboard.zip</code> 파일에는 Vercel 서버리스 API(<code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs">/api/mdd</code>)가 포함되어 있어, 배포 즉시 Yahoo Finance에서 4개 지수의 실시간 데이터를 1시간마다 자동 갱신합니다.</p>
-        <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-300 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
-          <li><strong>압축 해제:</strong> 다운로드한 <code class="text-sky-300">mdd-index-dashboard.zip</code> 압축을 풉니다.</li>
-          <li><strong>방법 A (GitHub 연동, 추천):</strong> 폴더를 본인 GitHub 저장소에 올린 뒤, <a href="https://vercel.com/new" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline">vercel.com/new</a>에서 저장소를 선택하고 <strong>Deploy</strong>를 클릭합니다.</li>
-          <li><strong>방법 B (터미널 CLI):</strong> 압축 푼 폴더에서 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">npx vercel --prod</code>를 실행하고 안내에 따라 로그인하면 1분 내에 고유 URL(<code class="text-slate-400">*.vercel.app</code>)이 생성됩니다.</li>
-        </ol>
-      </div>
-      <div class="mt-5 flex justify-end">
-        <button id="confirm-vercel-modal" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white transition cursor-pointer">
-          확인
-        </button>
-      </div>
-    </div>
-  </div>
 
   <script>
-    const AS_OF_DATE = '2026-12-09';
+    let AS_OF_DATE = '2026-12-09'; // 실시간 데이터를 받으면 asOfDate로 바뀜
 
     const WEEKLY_DATES = [
       '2025-12-05','2025-12-12','2025-12-19','2025-12-26','2026-01-02','2026-01-09','2026-01-16','2026-01-23','2026-01-30',
@@ -344,7 +318,7 @@
       return rawList.map((item, idx) => {
         const mddPct = ((item.currentPrice - item.peakPrice) / item.peakPrice) * 100;
         const calendarDays = calcCalendarDays(item.peakDate, AS_OF_DATE);
-        const tradingDays = calcTradingDaysApprox(item.peakDate, AS_OF_DATE);
+        const tradingDays = Number.isFinite(item.tradingDaysActual) ? item.tradingDaysActual : calcTradingDaysApprox(item.peakDate, AS_OF_DATE);
         return {
           ...item,
           order: idx,
@@ -563,6 +537,36 @@
       });
     }
 
+    function weeklyDatesOf(item) {
+      return Array.isArray(item.weeklyDates) && item.weeklyDates.length === item.weeklyPrices.length
+        ? item.weeklyDates : WEEKLY_DATES.slice(-item.weeklyPrices.length);
+    }
+
+    function weeklyDrawdownsOf(item) {
+      return Array.isArray(item.weeklyDrawdowns) && item.weeklyDrawdowns.length === item.weeklyPrices.length
+        ? item.weeklyDrawdowns : computeRunningDrawdown(item.weeklyPrices);
+    }
+
+    // 지수마다 다른 날짜를 하나의 축으로 모으고, 값이 없는 주는 null로 채운다
+    function alignSeries(items, pick) {
+      const dateSet = new Set();
+      items.forEach(it => weeklyDatesOf(it).forEach(d => dateSet.add(d)));
+      const dates = [...dateSet].sort();
+      const series = items.map(it => {
+        const m = new Map();
+        const vs = pick(it);
+        weeklyDatesOf(it).forEach((d, i) => m.set(d, vs[i]));
+        return dates.map(d => (m.has(d) ? m.get(d) : null));
+      });
+      return { dates, series };
+    }
+
+    function fmtRange(dates) {
+      if (!dates.length) return '';
+      const f = d => `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월`;
+      return `${f(dates[0])} ~ ${f(dates[dates.length - 1])}`;
+    }
+
     function renderTimeSeriesChart() {
       const ctx = document.getElementById('timeSeriesChart').getContext('2d');
       const titleEl = document.getElementById('timeseries-title');
@@ -581,15 +585,18 @@
         timeChartInstance.destroy();
       }
 
-      const shortLabels = WEEKLY_DATES.map(d => d.slice(2, 7) + '.' + d.slice(8, 10));
+      const toShort = d => (d > AS_OF_DATE ? '이번 주' : d.slice(2, 7).replace('-', '.') + '.' + d.slice(8, 10));
 
       if (state.activeTab === 'all') {
+        const aligned = alignSeries(state.indices, weeklyDrawdownsOf);
+        const shortLabels = aligned.dates.map(toShort);
         titleEl.textContent = '52주 고점 대비 MDD(%) 추이 비교';
-        subEl.textContent = '2025년 12월 ~ 2026년 12월 주간 종가 기준 누적 최고점 대비 하락률';
+        subEl.textContent = `${fmtRange(aligned.dates)} 주간 종가 기준, 일별 최고점 대비 하락률`;
 
-        const datasets = state.indices.map(item => ({
+        const datasets = state.indices.map((item, i) => ({
           label: `${item.nameKo} (${item.ticker})`,
-          data: computeRunningDrawdown(item.weeklyPrices),
+          data: aligned.series[i],
+          spanGaps: true,
           borderColor: item.badgeColor,
           backgroundColor: item.badgeColor + '22',
           borderWidth: 2.2,
@@ -638,7 +645,8 @@
         titleEl.textContent = `${target.nameKo} (${target.ticker}) 52주 지수 및 MDD 추이`;
         subEl.textContent = `52주 최고점 ${target.peakPrice.toLocaleString()} (${target.peakDate.replace(/-/g, '.')}) 이후 ${daysInfo.daysLabel} (${daysInfo.weeksLabel}) 조정 진행 중`;
 
-        const ddSeries = computeRunningDrawdown(target.weeklyPrices);
+        const ddSeries = weeklyDrawdownsOf(target);
+        const shortLabels = weeklyDatesOf(target).map(toShort);
 
         timeChartInstance = new Chart(ctx, {
           type: 'line',
@@ -766,6 +774,12 @@
       }, 3200);
     }
 
+    function failNotice(isManual) {
+      const ts = document.getElementById('update-timestamp');
+      if (ts && ts.textContent === '불러오는 중…') ts.textContent = '2026-12-09 저장값 (실시간 연결 실패)';
+      if (isManual) showToast('실시간 데이터를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+    }
+
     async function fetchLiveData(isManual = false) {
       const icon = document.getElementById('refresh-icon');
       if (icon) icon.classList.add('animate-spin');
@@ -774,18 +788,19 @@
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.indices) && data.indices.length === 4) {
+            if (data.asOfDate) AS_OF_DATE = data.asOfDate;
             state.indices = enrichIndices(data.indices);
             const kst = new Date(data.updatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-            document.getElementById('update-timestamp').textContent = kst + ' (KST 실시간)';
+            document.getElementById('update-timestamp').textContent = kst + ' 기준';
             renderAll();
-            if (isManual) showToast('실시간 지수 데이터를 갱신했습니다.');
+            if (isManual) showToast('지수 데이터를 새로 불러왔습니다.');
             countdownSec = 60;
             return;
           }
         }
-        if (isManual) showToast('미리보기 모드입니다. Vercel 배포 시 1분마다 실시간 갱신됩니다.');
+        failNotice(isManual);
       } catch (_) {
-        if (isManual) showToast('미리보기 모드입니다. Vercel 배포 시 1분마다 실시간 갱신됩니다.');
+        failNotice(isManual);
       } finally {
         if (icon) icon.classList.remove('animate-spin');
         countdownSec = 60;

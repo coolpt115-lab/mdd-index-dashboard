@@ -36,26 +36,45 @@ async function fetchYahooIndex(cfg) {
   }
 
   const currentPrice = Number((meta.regularMarketPrice ?? validPoints[validPoints.length - 1]?.close ?? 0).toFixed(2));
-  const peakDateObj = new Date(peakTs * 1000);
-  const peakDate = peakDateObj.toISOString().slice(0, 10);
-
   for (const pt of validPoints) {
     if (pt.ts > peakTs) tradingDaysSincePeak++;
   }
 
-  // Sample ~52 weekly points for chart consistency
+  // 주간 종가: 각 주(월~일)의 마지막 거래일 종가. 지수끼리 같은 축을 쓰도록
+  // 주 라벨은 그 주의 금요일 날짜로 통일한다(진행 중인 주도 금요일 라벨).
+  // 하락률은 표본이 아닌 일별 종가의 누적 최고점 기준으로 계산한다.
+  const tzOffsetSec = meta.gmtoffset || 0; // 거래소 현지 날짜 기준
+  const localDate = (ts) => new Date((ts + tzOffsetSec) * 1000);
+  const weekFriday = (ts) => {
+    const d = localDate(ts);
+    const dow = d.getUTCDay(); // 0=일
+    const diff = dow === 0 ? -2 : 5 - dow;
+    d.setUTCDate(d.getUTCDate() + diff);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const weekMap = new Map();
+  let runPeak = -Infinity;
+  for (const pt of validPoints) {
+    if (pt.close > runPeak) runPeak = pt.close;
+    weekMap.set(weekFriday(pt.ts), {
+      date: localDate(pt.ts).toISOString().slice(0, 10),
+      close: pt.close,
+      dd: (pt.close / runPeak - 1) * 100
+    });
+  }
   const weeklyDates = [];
+  const weeklyCloseDates = [];
   const weeklyPrices = [];
-  const step = Math.max(1, Math.floor(validPoints.length / 52));
-  for (let i = 0; i < validPoints.length; i += step) {
-    weeklyDates.push(new Date(validPoints[i].ts * 1000).toISOString().slice(0, 10));
-    weeklyPrices.push(Number(validPoints[i].close.toFixed(2)));
+  const weeklyDrawdowns = [];
+  for (const [fri, w] of weekMap) {
+    weeklyDates.push(fri);
+    weeklyCloseDates.push(w.date);
+    weeklyPrices.push(Number(w.close.toFixed(2)));
+    weeklyDrawdowns.push(Number(w.dd.toFixed(2)));
   }
-  const lastPt = validPoints[validPoints.length - 1];
-  if (lastPt && weeklyDates[weeklyDates.length - 1] !== new Date(lastPt.ts * 1000).toISOString().slice(0, 10)) {
-    weeklyDates.push(new Date(lastPt.ts * 1000).toISOString().slice(0, 10));
-    weeklyPrices.push(Number(lastPt.close.toFixed(2)));
-  }
+  const lastCloseDate = weeklyCloseDates[weeklyCloseDates.length - 1];
+  const peakDate = localDate(peakTs).toISOString().slice(0, 10);
 
   return {
     id: cfg.id,
@@ -67,8 +86,11 @@ async function fetchYahooIndex(cfg) {
     peakPrice: Number(peakPrice.toFixed(2)),
     peakDate,
     tradingDaysActual: tradingDaysSincePeak,
+    lastCloseDate,
     weeklyDates,
-    weeklyPrices
+    weeklyCloseDates,
+    weeklyPrices,
+    weeklyDrawdowns
   };
 }
 
@@ -77,7 +99,7 @@ module.exports = async (req, res) => {
   try {
     const indices = await Promise.all(SYMBOLS.map(fetchYahooIndex));
     res.status(200).json({
-      asOfDate: new Date().toISOString().slice(0, 10),
+      asOfDate: new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10), // KST 날짜
       updatedAt: new Date().toISOString(),
       indices
     });
