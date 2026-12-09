@@ -1,0 +1,23 @@
+{
+  "name": "MDD",
+  "short_name": "MDD",
+  "description": "글로벌 지수 MDD 대시보드 (나스닥 · S&P 500 · 다우 · 코스피)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060913",
+  "theme_color": "#060913",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
