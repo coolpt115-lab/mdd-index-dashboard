@@ -1,0 +1,9 @@
+{
+  "name": "mdd-index-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Global Index MDD & Adjustment Days Dashboard (NASDAQ, S&P 500, Dow Jones, KOSPI)",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
